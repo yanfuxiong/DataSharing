@@ -53,9 +53,10 @@ func HandleFileDropEvent(ctxMain context.Context, resultChan chan<- EventResult,
 			if fileDropId == id {
 				if data, ok := rtkFileDrop.GetFileDropData(id); ok {
 					var extData interface{}
-					if rtkUtils.GetPeerClientIsRmFCL(id) {
+					if rtkUtils.GetClientIsSupportConcurrentTrans(id) {
 						extData = rtkCommon.ExtDataFileRmFCL{
 							TimeStamp:          data.TimeStamp,
+							ActionType:         data.ActionType,
 							FileDataDetailsLen: rtkFileDrop.GetFileDropDataLen(id),
 						}
 					} else {

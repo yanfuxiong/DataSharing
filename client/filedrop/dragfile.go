@@ -38,6 +38,20 @@ func UpdateDragFileReqDataFromLocal(id string) rtkMisc.CrossShareErr {
 		return rtkMisc.ERR_BIZ_DF_CACHE_OVER_RANGE
 	}
 
+	nMsgLength := int(rtkGlobal.P2PMsgMagicLength) //p2p null msg length
+	for _, file := range dragFileInfoList {
+		nMsgLength = nMsgLength + len(file.FileName) + rtkGlobal.FileInfoMagicLength
+	}
+
+	for _, folder := range dragFolderList {
+		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
+	}
+
+	if nMsgLength >= rtkGlobal.P2PMsgMaxLength && !rtkUtils.GetClientIsSupportConcurrentTrans(id) {
+		log.Printf("[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), len(dragFileInfoList), len(dragFolderList))
+		return rtkMisc.ERR_BIZ_FD_FILE_OVER_RANGE
+	}
+
 	updateDragFileReqData(id)
 
 	clientListMap := rtkUtils.GetClientMap()

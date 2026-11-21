@@ -114,7 +114,8 @@ func OpenDstFile(file **os.File, filePath string) error {
 	return nil
 }
 
-func DeleteFile(filePath string) error {
+func DeleteFile(file **os.File, filePath string) error {
+	CloseFile(file)
 	err := os.Remove(filePath)
 	if err != nil {
 		log.Printf("Remove file:[%s] err:%+v", filePath, err)
@@ -200,6 +201,10 @@ func getFileTransferCancelErrCode(ctx context.Context, ipAddr string, timeStamp 
 			} else {
 				errCode = rtkMisc.ERR_BIZ_FD_DST_COPY_FILE_CANCEL_BUSINESS
 			}
+		} else if source == rtkCommon.FileTransDstCancel {
+			errCode = rtkMisc.ERR_BIZ_FD_DST_COPY_FILE_CANCEL_BUSINESS
+		} else if source == rtkCommon.FileTransSrcCancel {
+			errCode = rtkMisc.ERR_BIZ_FD_SRC_COPY_FILE_CANCEL_BUSINESS
 		} else if source == rtkCommon.FileTransDstGuiCancel {
 			errCode = rtkMisc.ERR_BIZ_FD_DST_COPY_FILE_CANCEL_GUI
 		} else if source == rtkCommon.FileTransSrcGuiCancel {
@@ -749,7 +754,8 @@ func readFileFromSocket(id, ipAddr string, write *cancelableWriter, read *cancel
 		log.Printf("(DST) IP[%s] End to Copy file:[%s] success, total:[%d] use [%d] ms", ipAddr, dstFileName, nDstWrite, time.Now().UnixMilli()-startTime)
 		return rtkMisc.SUCCESS
 	} else {
-		log.Printf("(DST) IP[%s] End to Copy file:[%s] failed, total:[%d], it less then filesize:[%d]...", ipAddr, dstFileName, nDstWrite, fileSize)
+		log.Printf("(DST) IP[%s] End to copy file:[%s] failed, total:[%d], it less then filesize:[%d]...", ipAddr, dstFileName, nDstWrite, fileSize)
+		DeleteFile(&dstFile, dstFullPath)
 		return rtkMisc.ERR_BIZ_FD_DST_COPY_FILE_LOSS
 	}
 }
