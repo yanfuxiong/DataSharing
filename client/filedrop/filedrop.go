@@ -280,64 +280,95 @@ func WatchFileDropRespEvent(ctx context.Context, id string, resultChan chan<- st
 
 // ********************  Setup Dst file info ****************
 
-func SetupDstFileListDrop(id, ip, platform, totalDesc string, fileList []rtkCommon.FileInfo, folderList []string, totalSize, timestamp uint64) {
+func SetupDstFileListDrop(id, ip, totalDesc string, fileList []rtkCommon.FileInfo, folderList []string, totalSize, timestamp uint64) {
 	if len(folderList) > 0 {
-		fileList, folderList = rtkUtils.GetTargetFileList(rtkPlatform.GetDownloadPath(), fileList, folderList)
+		fileList, folderList = GetTargetFileList(id, rtkPlatform.GetDownloadPath(), fileList, folderList)
 	}
-	UpdateFileListDropReqDataFromDst(id, fileList, folderList, totalSize, timestamp, totalDesc)
 
-	if rtkPlatform.GetConfirmDocumentsAccept() {
-		rtkPlatform.GoSetupFileListDrop(ip, id, platform, totalDesc, uint32(len(fileList)), uint32(len(folderList)), timestamp) // need pop-up confirmation
-	} else {
+	var firstFileSize uint64
+	var firstFileName string
+	dstFileList := make([]rtkCommon.FileInfoEx, 0)
+	for i, fileInfo := range fileList {
+		fileSize := uint64(fileInfo.FileSize_.SizeHigh)<<32 | uint64(fileInfo.FileSize_.SizeLow)
+		fileName := rtkMisc.AdaptationPath(fileInfo.FileName)
+		dstFilePath, dstfileName := GetTargetDstPathName(id, filepath.Join(rtkPlatform.GetDownloadPath(), fileName), fileName)
+
+		dstFileList = append(dstFileList, rtkCommon.FileInfoEx{
+			FileSize: fileSize,
+			FilePath: dstFilePath,
+			FileName: dstfileName,
+		})
+
+		if i == 0 {
+			firstFileSize = fileSize
+			firstFileName = dstfileName
+		}
+	}
+	UpdateFileListDropReqDataFromDst(id, fileList, folderList, totalSize, timestamp, totalDesc, dstFileList)
+
+	if rtkPlatform.GetConfirmDocumentsAccept() { // need pop-up confirmation,
+		rtkPlatform.GoSetupFileListDrop(ip, id, "", totalDesc, uint32(len(fileList)), uint32(len(folderList)), timestamp)
+	} else { //No need to confirm
 		nFileCount := uint32(len(fileList))
-		firstFileSize := uint64(0)
-		firstFileName := string("")
-		if nFileCount > 0 {
-			firstFileSize = uint64(fileList[0].FileSize_.SizeHigh)<<32 | uint64(fileList[0].FileSize_.SizeLow)
-			firstFileName = filepath.Join(rtkPlatform.GetDownloadPath(), rtkMisc.AdaptationPath(fileList[0].FileName))
-		} else {
+		if nFileCount == 0 {
 			firstFileName = filepath.Join(rtkMisc.AdaptationPath(folderList[0]))
+			firstFileSize = 0
 		}
 
-		firstFileName, _ = rtkUtils.GetTargetDstPathName(firstFileName, "")
 		UpdateFileDropRespDataFromDst(id, rtkCommon.FILE_DROP_ACCEPT, rtkPlatform.GetDownloadPath())
-		rtkPlatform.GoFileListReceiveNotify(ip, id, nFileCount, totalSize, timestamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ip)) //No need to confirm
+		rtkPlatform.GoFileListReceiveNotify(ip, id, nFileCount, totalSize, timestamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ip))
 	}
 }
 
 func SetupDstFileDropDataDetails(id, ipAddr string, details []byte) rtkMisc.CrossShareErr {
-	var fileDataInfo FileDropData
-	err := json.Unmarshal(details, &fileDataInfo)
+	var fileDataDetails FileDropData
+	err := json.Unmarshal(details, &fileDataDetails)
 	if err != nil {
 		log.Printf("[%s] Unmarshal details[%s] err:%+v", rtkMisc.GetFuncInfo(), string(details), err)
 		return rtkMisc.ERR_BIZ_JSON_UNMARSHAL
 	}
 
-	if len(fileDataInfo.SrcFileList) == 0 && len(fileDataInfo.FolderList) == 0 {
+	if len(fileDataDetails.SrcFileList) == 0 && len(fileDataDetails.FolderList) == 0 {
 		log.Printf("[%s] ID[%s] IP:[%s] get file drop data is null", rtkMisc.GetFuncInfo(), id, ipAddr)
 		return rtkMisc.ERR_BIZ_FD_DATA_INVALID
 	}
 
-	if len(fileDataInfo.FolderList) > 0 {
-		fileDataInfo.SrcFileList, fileDataInfo.FolderList = rtkUtils.GetTargetFileList(rtkPlatform.GetDownloadPath(), fileDataInfo.SrcFileList, fileDataInfo.FolderList)
+	if len(fileDataDetails.FolderList) > 0 {
+		fileDataDetails.SrcFileList, fileDataDetails.FolderList = GetTargetFileList(id, rtkPlatform.GetDownloadPath(), fileDataDetails.SrcFileList, fileDataDetails.FolderList)
 	}
 
-	if !rtkPlatform.GetConfirmDocumentsAccept() { //No need to confirm
-		UpdateFileListDropReqDataFromDst(id, fileDataInfo.SrcFileList, fileDataInfo.FolderList, fileDataInfo.TotalSize, fileDataInfo.TimeStamp, fileDataInfo.TotalDescribe)
+	var firstFileSize uint64
+	var firstFileName string
+	dstFileList := make([]rtkCommon.FileInfoEx, 0)
+	for i, fileInfo := range fileDataDetails.SrcFileList {
+		fileSize := uint64(fileInfo.FileSize_.SizeHigh)<<32 | uint64(fileInfo.FileSize_.SizeLow)
+		fileName := rtkMisc.AdaptationPath(fileInfo.FileName)
+		dstFilePath, dstfileName := GetTargetDstPathName(id, filepath.Join(rtkPlatform.GetDownloadPath(), fileName), fileName)
 
-		nFileCount := uint32(len(fileDataInfo.SrcFileList))
-		firstFileSize := uint64(0)
-		firstFileName := string("")
-		if nFileCount > 0 {
-			firstFileSize = uint64(fileDataInfo.SrcFileList[0].FileSize_.SizeHigh)<<32 | uint64(fileDataInfo.SrcFileList[0].FileSize_.SizeLow)
-			firstFileName = filepath.Join(rtkPlatform.GetDownloadPath(), rtkMisc.AdaptationPath(fileDataInfo.SrcFileList[0].FileName))
-		} else {
-			firstFileName = filepath.Join(rtkMisc.AdaptationPath(fileDataInfo.FolderList[0]))
+		dstFileList = append(dstFileList, rtkCommon.FileInfoEx{
+			FileSize: fileSize,
+			FilePath: dstFilePath,
+			FileName: dstfileName,
+		})
+
+		if i == 0 {
+			firstFileSize = fileSize
+			firstFileName = dstfileName
 		}
+	}
 
-		firstFileName, _ = rtkUtils.GetTargetDstPathName(firstFileName, "")
+	if rtkPlatform.GetConfirmDocumentsAccept() { // need pop-up confirmation
+		log.Printf("nedd pop-up confirmation, this case not yet achieved!")
+	} else {
+		UpdateFileListDropReqDataFromDst(id, fileDataDetails.SrcFileList, fileDataDetails.FolderList, fileDataDetails.TotalSize, fileDataDetails.TimeStamp, fileDataDetails.TotalDescribe, dstFileList)
+
+		nFileCount := uint32(len(dstFileList))
+		if nFileCount == 0 {
+			firstFileName = filepath.Join(rtkMisc.AdaptationPath(fileDataDetails.FolderList[0]))
+			firstFileSize = 0
+		}
 		UpdateFileDropRespDataFromDst(id, rtkCommon.FILE_DROP_ACCEPT, rtkPlatform.GetDownloadPath())
-		rtkPlatform.GoFileListReceiveNotify(ipAddr, id, nFileCount, fileDataInfo.TotalSize, fileDataInfo.TimeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ipAddr))
+		rtkPlatform.GoFileListReceiveNotify(ipAddr, id, nFileCount, fileDataDetails.TotalSize, fileDataDetails.TimeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ipAddr))
 	}
 
 	return rtkMisc.SUCCESS

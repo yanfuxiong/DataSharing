@@ -273,9 +273,10 @@ func InsertClientInfoMap(id, ipAddr, platform, name, srcPortType, ver, fileTrans
 	peerVerSerial := rtkMisc.GetVersionSerialValue(ver)
 	isSupportXClip := peerVerSerial >= rtkGlobal.ClientXClipVerSerial
 	isSupportQueueFileTrans := peerVerSerial >= rtkGlobal.ClientQueueFileTransVerSerial
-	isRmFileCountLimit := peerVerSerial >= rtkGlobal.ClientRmFileLimitVerSerial
+	isQuicTransXClipData := peerVerSerial >= rtkGlobal.ClientXClipQuicTransVerSerial
+	isConcurrentTransFiles := peerVerSerial >= rtkGlobal.ClientConcurrentTransVerSerial
 
-	log.Printf("ID:[%s] version:[%s] Supported: XClip[%v], QueueFileTrans[%v], RmFileCountLimit:[%v]", id, ver, isSupportXClip, isSupportQueueFileTrans, isRmFileCountLimit)
+	log.Printf("ID:[%s] version:[%s] Supported: XClip[%s], QueueFileTrans[%v], QuicTransXClip:[%v], ConcurrentTransFiles[%v]", id, ver, isSupportXClip, isSupportQueueFileTrans, isQuicTransXClipData, isConcurrentTransFiles)
 
 	rtkGlobal.ClientInfoMap[id] = rtkCommon.ClientInfoEx{
 		ClientInfo: rtkMisc.ClientInfo{
@@ -286,11 +287,12 @@ func InsertClientInfoMap(id, ipAddr, platform, name, srcPortType, ver, fileTrans
 			SourcePortType: srcPortType,
 			Version:        ver,
 		},
-		IsSupportXClip:      isSupportXClip,
-		IsSupportQueueTrans: isSupportQueueFileTrans,
-		IsRmFileCntLimit:    isRmFileCountLimit,
-		FileTransNodeID:     fileTransId,
-		UpdPort:             udpPort,
+		IsSupportXClip:         isSupportXClip,
+		IsSupportQueueTrans:    isSupportQueueFileTrans,
+		IsQuicTransXClipData:   isQuicTransXClipData,
+		FileTransNodeID:        fileTransId,
+		UpdPort:                udpPort,
+		IsConcurrentTransFiles: isConcurrentTransFiles,
 	}
 }
 
@@ -390,7 +392,7 @@ func GetPeerClientIsSupportQueueTrans(id string) bool {
 	return clientInfo.IsSupportQueueTrans
 }
 
-func GetPeerClientIsRmFCL(id string) bool {
+func GetPeerClientIsSupportQuicXClip(id string) bool {
 	rtkGlobal.ClientListRWMutex.RLock()
 	defer rtkGlobal.ClientListRWMutex.RUnlock()
 	clientInfo, ok := rtkGlobal.ClientInfoMap[id]
@@ -399,7 +401,32 @@ func GetPeerClientIsRmFCL(id string) bool {
 		return false
 	}
 
-	return clientInfo.IsRmFileCntLimit
+	return clientInfo.IsQuicTransXClipData
+}
+
+func GetClientIsSupportConcurrentTrans(id string) bool {
+	rtkGlobal.ClientListRWMutex.RLock()
+	defer rtkGlobal.ClientListRWMutex.RUnlock()
+	clientInfo, ok := rtkGlobal.ClientInfoMap[id]
+	if !ok {
+		log.Printf("[%s] not found ClientInfo by id:%s", rtkMisc.GetFuncInfo(), id)
+		return false
+	}
+
+	return clientInfo.IsConcurrentTransFiles
+}
+
+func GetClientMainID(quicID string) string {
+	rtkGlobal.ClientListRWMutex.RLock()
+	defer rtkGlobal.ClientListRWMutex.RUnlock()
+	for _, clientInfo := range rtkGlobal.ClientInfoMap {
+		if clientInfo.FileTransNodeID == quicID {
+			return clientInfo.ID
+		}
+	}
+
+	log.Printf("[%s] not found ClientInfo by quic ID:%s", rtkMisc.GetFuncInfo(), quicID)
+	return ""
 }
 
 func WalkPath(dirPath string, pathList *[]string, fileInfoList *[]rtkCommon.FileInfo, totalSize *uint64) error {
@@ -500,140 +527,6 @@ func DecodeOctalString(s string) string {
 		return s
 	}
 	return out.String()
-}
-
-func addSuffixBeforeExt(path, suffix string) string {
-	ext := filepath.Ext(path)
-	name := strings.TrimSuffix(path, ext)
-	return fmt.Sprintf("%s%s%s", name, suffix, ext)
-}
-
-func GetTargetDstPathName(dstFullPath, dstFileName string) (string, string) {
-	index := uint(0)
-	var dstPath string
-
-	for {
-		if index == 0 {
-			dstPath = dstFullPath
-		} else {
-			dstPath = addSuffixBeforeExt(dstFullPath, fmt.Sprintf(" (%d)", index))
-		}
-		if !rtkMisc.FileExists(dstPath) {
-			if index == 0 {
-				return dstPath, dstFileName
-			} else {
-				return dstPath, addSuffixBeforeExt(dstFileName, fmt.Sprintf(" (%d)", index))
-			}
-
-		}
-		index++
-	}
-}
-
-func GetTargetFolder(rootPath, folderPath string) string {
-	index := uint(0)
-	dstPath := folderPath
-	for {
-		if !rtkMisc.FolderExists(filepath.Join(rootPath, dstPath)) {
-			return dstPath
-		}
-		index++
-		dstPath = fmt.Sprintf("%s (%d)", folderPath, index)
-	}
-}
-
-func IsSingleLevelDir(path string) bool {
-	if path == "" {
-		return false
-	}
-
-	path = filepath.Clean(path)
-	if path == filepath.VolumeName(path)+string(filepath.Separator) {
-		return false
-	}
-
-	parts := strings.Split(path, string(filepath.Separator))
-	if len(parts) > 0 && parts[0] == "" {
-		parts = parts[1:]
-	}
-
-	return len(parts) == 1 && parts[0] != "" &&
-		parts[0] != "." && parts[0] != ".."
-}
-
-func GetTargetFileList(downloadPath string, fileList []rtkCommon.FileInfo, folderList []string) ([]rtkCommon.FileInfo, []string) {
-	targetFileList := fileList
-	targetFolderList := folderList
-
-	for _, path := range folderList {
-		path = rtkMisc.AdaptationPath(path)
-		if IsSingleLevelDir(path) {
-			path = strings.Trim(path, string(filepath.Separator))
-			targetFolder := GetTargetFolder(downloadPath, path)
-			if targetFolder != path {
-				targetFileList, targetFolderList = ReplaceFileListFirstFolder(targetFileList, targetFolderList, path, targetFolder)
-			}
-		}
-	}
-
-	return targetFileList, targetFolderList
-}
-
-func ReplaceFileListFirstFolder(fileList []rtkCommon.FileInfo, folderList []string, oldFolder, targetFolder string) ([]rtkCommon.FileInfo, []string) {
-	targetFileList := make([]rtkCommon.FileInfo, 0)
-	targetFolderList := make([]string, 0)
-
-	for _, folder := range folderList {
-		path := rtkMisc.AdaptationPath(folder)
-		targetFolderList = append(targetFolderList, ReplaceFirstLevelPath(path, oldFolder, targetFolder))
-	}
-
-	for _, fileInfo := range fileList {
-		targetFileList = append(targetFileList, rtkCommon.FileInfo{
-			FileSize_: rtkCommon.FileSize{
-				SizeHigh: fileInfo.FileSize_.SizeHigh,
-				SizeLow:  fileInfo.FileSize_.SizeLow,
-			},
-			FilePath: "", // src path
-			FileName: ReplaceFirstLevelPath(rtkMisc.AdaptationPath(fileInfo.FileName), oldFolder, targetFolder),
-		})
-	}
-
-	return targetFileList, targetFolderList
-}
-
-func ReplaceFirstLevelPath(oldPath, oldName, newName string) string {
-	if oldPath == "" || oldName == "" || newName == "" {
-		return oldPath
-	}
-
-	oldPath = filepath.Clean(oldPath)
-	if oldPath == filepath.VolumeName(oldPath)+string(filepath.Separator) {
-		return oldPath
-	}
-
-	parts := strings.Split(oldPath, string(filepath.Separator))
-	if len(parts) > 0 && parts[0] == "" {
-		parts = parts[1:]
-	}
-	if len(parts) == 0 {
-		return oldPath
-	}
-
-	if parts[0] == oldName {
-		parts[0] = newName
-	}
-
-	joined := filepath.Join(parts...)
-	if filepath.IsAbs(oldPath) {
-		vol := filepath.VolumeName(oldPath)
-		if vol != "" {
-			joined = vol + string(filepath.Separator) + joined
-		} else {
-			joined = string(filepath.Separator) + joined
-		}
-	}
-	return joined
 }
 
 // FIXME: hack code

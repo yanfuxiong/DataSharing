@@ -11,7 +11,6 @@ import (
 	rtkPlatform "rtk-cross-share/client/platform"
 	rtkUtils "rtk-cross-share/client/utils"
 	rtkMisc "rtk-cross-share/misc"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -448,37 +447,24 @@ func GetFileTransErrCode(id string) rtkCommon.SendFilesRequestErrCode {
 	return rtkCommon.SendFilesRequestSuccess
 }
 
-func noticeFmtTypeStreamReady(id string, timestamp uint64, fmtType rtkCommon.TransFmtType) {
+func noticeFmtTypeStreamReady(id string, fmtType rtkCommon.TransFmtType) {
 	key := id + string(fmtType)
 	nReadyChanQueueCount := int(1)
 	if fmtType == rtkCommon.FILE_DROP {
-		if rtkUtils.GetClientIsSupportConcurrentTrans(id) {
-			key = key + strconv.Itoa(int(timestamp))
-		} else {
-			nReadyChanQueueCount = rtkGlobal.SendFilesRequestMaxQueueSize - 1
-		}
+		nReadyChanQueueCount = rtkGlobal.SendFilesRequestMaxQueueSize - 1
 	}
 	noticeChan, _ := noticeFmtTypeSteamReadyChanMap.LoadOrStore(key, make(chan struct{}, nReadyChanQueueCount))
 	noticeChan.(chan struct{}) <- struct{}{}
 }
 
-func HandleFmtTypeStreamReady(id string, timestamp uint64, fmtType rtkCommon.TransFmtType) {
+func HandleFmtTypeStreamReady(id string, fmtType rtkCommon.TransFmtType) {
 	key := id + string(fmtType)
 	nReadyChanQueueCount := int(1)
 	if fmtType == rtkCommon.FILE_DROP {
-		if rtkUtils.GetClientIsSupportConcurrentTrans(id) {
-			key = key + strconv.Itoa(int(timestamp))
-		} else {
-			nReadyChanQueueCount = rtkGlobal.SendFilesRequestMaxQueueSize - 1
-		}
+		nReadyChanQueueCount = rtkGlobal.SendFilesRequestMaxQueueSize - 1
 	}
-	mapValue, _ := noticeFmtTypeSteamReadyChanMap.LoadOrStore(key, make(chan struct{}, nReadyChanQueueCount))
-	noticeChan := mapValue.(chan struct{})
-	<-noticeChan
-	if fmtType == rtkCommon.FILE_DROP && rtkUtils.GetClientIsSupportConcurrentTrans(id) {
-		close(noticeChan)
-		noticeFmtTypeSteamReadyChanMap.Delete(key)
-	}
+	noticeChan, _ := noticeFmtTypeSteamReadyChanMap.LoadOrStore(key, make(chan struct{}, nReadyChanQueueCount))
+	<-noticeChan.(chan struct{})
 }
 
 func AddStream(id string, pStream network.Stream) {

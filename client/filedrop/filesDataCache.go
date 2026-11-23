@@ -1,10 +1,13 @@
 package filedrop
 
 import (
+	"fmt"
 	"log"
+	"path/filepath"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkPlatform "rtk-cross-share/client/platform"
 	rtkMisc "rtk-cross-share/misc"
+	"strings"
 )
 
 func init() {
@@ -137,7 +140,6 @@ func setFilesDataToCache(id string, isSrc bool) (uint64, int) {
 				InterruptLastErrCode:        rtkMisc.SUCCESS,
 				RecoverFileTransTimerCancel: nil,
 			}},
-			cancelFn: nil,
 		}
 	} else {
 		cacheData.filesTransferDataQueue = append(cacheData.filesTransferDataQueue, FilesTransferDataItem{
@@ -154,7 +156,7 @@ func setFilesDataToCache(id string, isSrc bool) (uint64, int) {
 		filesDataCacheMap[id] = cacheData
 	}
 
-	return filesDataItem.TimeStamp
+	return filesDataItem.TimeStamp, len(cacheData.filesTransferDataQueue)
 }
 
 func GetFilesTransferDataItem(id string) *FilesTransferDataItem {

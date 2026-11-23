@@ -256,6 +256,18 @@ func setupNode(ctx context.Context, ip string, port int) error {
 				continue
 			}
 
+			ipStr, adrErr := addr.ValueForProtocol(4) // IPv4
+			if adrErr != nil {
+				ipStr, adrErr = addr.ValueForProtocol(41) // IPv6
+				if adrErr != nil {
+					continue
+				}
+			}
+			if !rtkMisc.IsIPActive(ipStr) {
+				log.Printf("[%s] ipStr:[%s] is inactive, so skip it!", rtkMisc.GetFuncInfo(), ipStr)
+				continue
+			}
+
 			if ip.To4() != nil && ip.IsGlobalUnicast() {
 				return rtkUtils.ExtractTCPIPandPort(addr)
 			}
@@ -314,12 +326,12 @@ func buildListener(ctx context.Context) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		updateFmtTypeStreamSrc(id, stream, rtkCommon.XCLIP_CB)
-		noticeFmtTypeStreamReady(stream.Conn().RemotePeer().String(), 0, rtkCommon.XCLIP_CB)
+		noticeFmtTypeStreamReady(stream.Conn().RemotePeer().String(), rtkCommon.XCLIP_CB)
 	}))
 
 	node.SetStreamHandler(protocol.ID(rtkGlobal.ProtocolFileTransmission), network.StreamHandler(func(stream network.Stream) {
 		updateFmtTypeStreamSrc(stream.Conn().RemotePeer().String(), stream, rtkCommon.FILE_DROP)
-		noticeFmtTypeStreamReady(stream.Conn().RemotePeer().String(), 0, rtkCommon.FILE_DROP)
+		noticeFmtTypeStreamReady(stream.Conn().RemotePeer().String(), rtkCommon.FILE_DROP)
 	}))
 
 	if fileTransNode == nil {
@@ -337,7 +349,7 @@ func buildListener(ctx context.Context) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		updateFmtTypeStreamSrc(id, stream, rtkCommon.XCLIP_CB)
-		noticeFmtTypeStreamReady(id, 0, rtkCommon.XCLIP_CB)
+		noticeFmtTypeStreamReady(id, rtkCommon.XCLIP_CB)
 	}))
 }
 
@@ -373,11 +385,11 @@ func handlerFileDropItemStream(stream network.Stream) {
 	}
 	reqMsg.StreamId = stream.ID()
 	addFileDropItemStreamAsSrc(reqMsg.ID, reqMsg.Timestamp, stream)
-	noticeFmtTypeStreamReady(reqMsg.ID, reqMsg.Timestamp, rtkCommon.FILE_DROP)
+	noticeFmtTypeStreamReady(reqMsg.ID, rtkCommon.FILE_DROP)
 }
 
 func NewFileDropItemStream(ctxMain context.Context, id string, timestamp uint64) rtkMisc.CrossShareErr {
-	ctx, cancel := context.WithTimeout(ctxMain, ctxTimeout_short)
+	ctx, cancel := context.WithTimeout(ctxMain, ctxTimeout_normal)
 	defer cancel()
 
 	startTime := time.Now().UnixMilli()
@@ -410,10 +422,12 @@ func NewFileDropItemStream(ctxMain context.Context, id string, timestamp uint64)
 		StreamId:  stream.ID(),
 	}
 	if err = json.NewEncoder(Writer).Encode(registMsg); err != nil {
+		stream.Reset()
 		log.Printf("failed to send register message: %+v", err)
 		return rtkMisc.ERR_NETWORK_P2P_WRITER
 	}
 	if err = Writer.Flush(); err != nil {
+		stream.Reset()
 		log.Printf("[%s] ID:[%s] Error flushing write buffer: %+v", rtkMisc.GetFuncInfo(), id, err)
 		return rtkMisc.ERR_NETWORK_P2P_FLUSH
 	}
@@ -506,8 +520,22 @@ func BuildFmtTypeTalker(ctx context.Context, id string, fmtType rtkCommon.TransF
 		time.Sleep(50 * time.Millisecond)
 	}
 
+	var quicPeerID peer.ID
+	if rtkUtils.GetPeerClientIsSupportQuicXClip(id) && fmtType == rtkCommon.XCLIP_CB {
+		quicNodePeer, errCode := buildQuicTalker(ctx, id)
+		if errCode != rtkMisc.SUCCESS {
+			return errCode
+		}
+		quicPeerID = quicNodePeer.ID
+	}
+
 	nodeMutex.RLock()
 	defer nodeMutex.RUnlock()
+	if node == nil || fileTransNode == nil {
+		log.Printf("[%s] node is nil!", rtkMisc.GetFuncInfo())
+		return rtkMisc.ERR_BIZ_P2P_NODE_NULL
+	}
+
 	var fmtTypeStream network.Stream
 	var err error
 	if fmtType == rtkCommon.FILE_DROP {
@@ -523,11 +551,7 @@ func BuildFmtTypeTalker(ctx context.Context, id string, fmtType rtkCommon.TransF
 		}
 	} else if fmtType == rtkCommon.XCLIP_CB {
 		if rtkUtils.GetPeerClientIsSupportQuicXClip(id) {
-			quicNodePeer, errCode := buildQuicTalker(ctx, id)
-			if errCode != rtkMisc.SUCCESS {
-				return errCode
-			}
-			fmtTypeStream, err = fileTransNode.NewStream(ctx, quicNodePeer.ID, protocol.ID(rtkGlobal.ProtocolImageTransmission))
+			fmtTypeStream, err = fileTransNode.NewStream(ctx, quicPeerID, protocol.ID(rtkGlobal.ProtocolImageTransmission))
 		} else {
 			fmtTypeStream, err = node.NewStream(ctx, sInfo.s.Conn().RemotePeer(), protocol.ID(rtkGlobal.ProtocolImageTransmission))
 		}
