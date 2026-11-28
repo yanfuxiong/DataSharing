@@ -98,15 +98,12 @@ typedef void (*NotifyErrEventCallback)(const char *clientID, uint32_t errCode, c
 static void NotifyErrEventCallbackFunc(NotifyErrEventCallback cb, const char *clienID, uint32_t errCode, const char *arg1, const char *arg2, const char *arg3, const char *arg4) {
     if (cb) cb(clienID, errCode, arg1, arg2, arg3, arg4);
 }
-
 */
 import "C"
 import (
-	"encoding/json"
 	"fmt"
 	"log"
 	rtkCmd "rtk-cross-share/client/cmd"
-	rtkCommon "rtk-cross-share/client/common"
 	rtkPlatform "rtk-cross-share/client/platform"
 	rtkUtils "rtk-cross-share/client/utils"
 	rtkMisc "rtk-cross-share/misc"
@@ -572,22 +569,7 @@ func SetMacAddress(cMacAddress *C.char, length C.int) {
 //export  SetDisplayEventInfo
 func SetDisplayEventInfo(cDisplayInfoJson *C.char) {
 	displayInfoJson := C.GoString(cDisplayInfoJson)
-
-	var displayEventInfo rtkCommon.DisplayEventInfo
-	err := json.Unmarshal([]byte(displayInfoJson), &displayEventInfo)
-	if err != nil {
-		log.Printf("[%s] Unmarshal[%s] err:%+v", rtkMisc.GetFuncInfo(), displayInfoJson, err)
-		return
-	}
-
-	log.Printf("[%s] PlugEvent:[%d] MacAddr:[%s] MonitorId:[%s] source:[%d] port:[%d] UdpMousePort:[%d] UdpKeyboardPort:[%d]", rtkMisc.GetFuncInfo(), displayEventInfo.PlugEvent,
-		displayEventInfo.MacAddr, displayEventInfo.MonitorId, displayEventInfo.Source, displayEventInfo.Port, displayEventInfo.UdpMousePort, displayEventInfo.UdpKeyboardPort)
-
-	if displayEventInfo.PlugEvent != 0 && displayEventInfo.PlugEvent != 1 {
-		displayEventInfo.PlugEvent = 1
-	}
-	displayEventInfo.TimeStamp = time.Now().UnixMilli()
-	rtkPlatform.GoSetDisplayEvent(&displayEventInfo)
+	rtkPlatform.GoSetDisplayEvent(displayInfoJson)
 }
 
 //export SetExtractDIAS

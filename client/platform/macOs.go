@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	rtkBuildConfig "rtk-cross-share/client/buildConfig"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkGlobal "rtk-cross-share/client/global"
 	rtkUtils "rtk-cross-share/client/utils"
@@ -331,7 +332,7 @@ func GoSetMsgEventFunc(event uint32, arg1, arg2, arg3, arg4 string) {
 		log.Println("callbackSetMsgEvent is null!")
 		return
 	}
-	rtkMisc.GoSafe(func() { callbackSetMsgEvent(event, arg1, arg2, arg3, arg4) })
+	callbackSetMsgEvent(event, arg1, arg2, arg3, arg4)
 }
 
 func SetDeviceName(name string) {
@@ -361,13 +362,27 @@ func GoExtractDIASCallback() {
 	callbackExtractDIAS()
 }
 
-func GoSetDisplayEvent(displayEventInfo *rtkCommon.DisplayEventInfo) {
+func GoSetDisplayEvent(displayEventJson string) {
 	if callbackDisplayEvent == nil {
 		log.Println("callbackDisplayEvent is null!")
 		return
 	}
+	var displayEventInfo rtkCommon.DisplayEventInfo
+	err := json.Unmarshal([]byte(displayEventJson), &displayEventInfo)
+	if err != nil {
+		log.Printf("[%s] Unmarshal[%s] err:%+v", rtkMisc.GetFuncInfo(), displayEventJson, err)
+		return
+	}
 
-	callbackDisplayEvent(*displayEventInfo)
+	log.Printf("[%s] PlugEvent:[%d] MacAddr:[%s] MonitorId:[%s] source:[%d] port:[%d] UdpMousePort:[%d] UdpKeyboardPort:[%d]", rtkMisc.GetFuncInfo(), displayEventInfo.PlugEvent,
+		displayEventInfo.MacAddr, displayEventInfo.MonitorId, displayEventInfo.Source, displayEventInfo.Port, displayEventInfo.UdpMousePort, displayEventInfo.UdpKeyboardPort)
+
+	if displayEventInfo.PlugEvent != 0 && displayEventInfo.PlugEvent != 1 {
+		displayEventInfo.PlugEvent = 1
+	}
+	displayEventInfo.TimeStamp = time.Now().UnixMilli()
+
+	callbackDisplayEvent(displayEventInfo)
 }
 
 func GoSetAuthStatusCode(status uint8) {
@@ -535,10 +550,10 @@ func GoMultiFilesDropRequest(filesDataInfoJson string) rtkCommon.SendFilesReques
 		return rtkCommon.SendFilesRequestCacheOverRange
 	}
 
-	if totalSize > uint64(rtkGlobal.SendFilesRequestMaxSize) {
-		log.Printf("[%s] ID[%s] this file drop total size:[%d] [%s] is too large and over range !", rtkMisc.GetFuncInfo(), filesDataInfo.Id, totalSize, totalDesc)
+	/*if totalSize > uint64(rtkGlobal.SendFilesRequestMaxSize) {
+		log.Printf("[%s] ID[%s] this file drop total size:[%d] [%s] is too large and over range !", rtkMisc.GetFuncInfo(), id, totalSize, totalDesc)
 		return rtkCommon.SendFilesRequestSizeOverRange
-	}
+	}*/
 
 	nMsgLength := int(rtkGlobal.P2PMsgMagicLength) //p2p null msg length
 
@@ -550,13 +565,21 @@ func GoMultiFilesDropRequest(filesDataInfoJson string) rtkCommon.SendFilesReques
 		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
 	}
 
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
+	if nMsgLength >= rtkGlobal.P2PMsgMaxLength && !rtkUtils.GetClientIsSupportConcurrentTrans(filesDataInfo.Id) {
 		log.Printf("[%s] ID[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), filesDataInfo.Id, len(fileList), len(folderList))
 		return rtkCommon.SendFilesRequestLengthOverRange
 	}
 
 	callbackFileListDropRequest(filesDataInfo.Id, fileList, folderList, totalSize, timestamp, totalDesc, srcRootPath)
 	return rtkCommon.SendFilesRequestSuccess
+}
+
+func GoCancelFileTrans(ip, id string, timestamp uint64) {
+	if callbackCancelFileTrans == nil {
+		log.Println("callbackCancelFileTrans is null!")
+		return
+	}
+	callbackCancelFileTrans(id, ip, timestamp)
 }
 
 func GoDragFileListRequest(multiFilesData string, timeStamp uint64) rtkCommon.SendFilesRequestErrCode {
@@ -618,34 +641,13 @@ func GoDragFileListRequest(multiFilesData string, timeStamp uint64) rtkCommon.Se
 		return rtkCommon.SendFilesRequestParameterErr
 	}
 
-	if totalSize > uint64(rtkGlobal.SendFilesRequestMaxSize) {
+	/*if totalSize > uint64(rtkGlobal.SendFilesRequestMaxSize) {
 		log.Printf("[%s] this drag file total size:[%d] [%s] is too large and over range !", rtkMisc.GetFuncInfo(), totalSize, totalDesc)
 		return rtkCommon.SendFilesRequestSizeOverRange
-	}
+	}*/
 
-	nMsgLength := int(rtkGlobal.P2PMsgMagicLength) //p2p null msg length
-	for _, file := range fileList {
-		nMsgLength = nMsgLength + len(file.FileName) + rtkGlobal.FileInfoMagicLength
-	}
-
-	for _, folder := range folderList {
-		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
-	}
-
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
-		log.Printf("[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), len(fileList), len(folderList))
-		return rtkCommon.SendFilesRequestLengthOverRange
-	}
 	callbackDragFileListRequestCB(fileList, folderList, totalSize, timeStamp, totalDesc, srcRootPath)
 	return rtkCommon.SendFilesRequestSuccess
-}
-
-func GoCancelFileTrans(ip, id string, timestamp uint64) {
-	if callbackCancelFileTrans == nil {
-		log.Println("callbackCancelFileTrans is null!")
-		return
-	}
-	callbackCancelFileTrans(id, ip, timestamp)
 }
 
 func GoUpdateDownloadPath(path string) {
@@ -780,6 +782,10 @@ func GoRequestUpdateClientVersion(ver string) {
 	}
 
 	callbackRequestUpdateClientVersion(ver)
+}
+
+func GoUpdateBusyStatus(status bool) {
+
 }
 
 func GoCleanClipboard() {
