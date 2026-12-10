@@ -259,7 +259,6 @@ func SetupRootPath(path string) {
 
 	rtkMisc.CreateDir(settingsPath)
 	rtkMisc.CreateDir(logPath)
-	//rtkMisc.CreateDir(downloadPath)
 
 	privKeyFile = getPath(settingsPath, privKeyFile)
 	hostID = getPath(settingsPath, hostID)
@@ -447,7 +446,7 @@ func GoMultiFilesDropRequest(filesDataInfoJson string) rtkCommon.SendFilesReques
 		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
 	}
 
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
+	if nMsgLength >= rtkGlobal.P2PMsgMaxLength && !rtkUtils.GetClientIsSupportConcurrentTrans(fileDataInfo.Id) {
 		log.Printf("[%s] ID[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), fileDataInfo.Id, len(fileList), len(folderList))
 		return rtkCommon.SendFilesRequestLengthOverRange
 	}
@@ -523,18 +522,6 @@ func GoDragFileListRequest(dragFileInfoJson string) rtkCommon.SendFilesRequestEr
 		return rtkCommon.SendFilesRequestParameterErr
 	}
 
-	nMsgLength := int(rtkGlobal.P2PMsgMagicLength) //p2p null msg length
-	for _, file := range fileList {
-		nMsgLength = nMsgLength + len(file.FileName) + rtkGlobal.FileInfoMagicLength
-	}
-
-	for _, folder := range folderList {
-		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
-	}
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
-		log.Printf("[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), len(fileList), len(folderList))
-		return rtkCommon.SendFilesRequestLengthOverRange
-	}
 
 	callbackDragFileListRequestCB(fileList, folderList, totalSize, timestamp, totalDesc, srcRootPath)
 
@@ -732,6 +719,10 @@ func GoRequestUpdateClientVersion(ver string) {
 
 	log.Printf("[%s] client version:%s \n\n", rtkMisc.GetFuncInfo(), ver)
 	CallbackInstance.CallbackRequestUpdateClientVersion(ver)
+}
+
+func GoUpdateBusyStatus(status bool) {
+
 }
 
 func GoCleanClipboard() {

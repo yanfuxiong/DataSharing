@@ -3,6 +3,7 @@ package clipboard
 import (
 	"context"
 	"log"
+	rtkBusyStatus "rtk-cross-share/client/busyStatus"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkGlobal "rtk-cross-share/client/global"
 	rtkPlatform "rtk-cross-share/client/platform"
@@ -105,6 +106,7 @@ func updateClipboardFromPlatform(cbText, cbImage, cbHtml, cbRtf []byte) {
 	for i := 0; i < nCount; i++ {
 		copyXClipEventChan <- struct{}{}
 	}
+	rtkBusyStatus.StartIdleTiming()
 }
 
 func WatchXClipData(ctx context.Context, id string, resultChan chan<- rtkCommon.ClipBoardData) {
@@ -150,4 +152,5 @@ func SetupDstPasteXClipHead(id string, nText, nImage, nHtml, nRtf int64) {
 func SetupDstPasteXClipData(id string, text, image, html, rtf []byte) {
 	updateXClipData(id, text, image, html, rtf)
 	rtkPlatform.GoSetupDstPasteXClipData(text, image, html, rtf)
+	rtkBusyStatus.StartIdleTiming()
 }

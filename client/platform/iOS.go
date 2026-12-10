@@ -88,6 +88,7 @@ type (
 	CallbackGetFilesTransCodeFunc          func(id string) rtkCommon.SendFilesRequestErrCode
 	CallbackGetFilesCacheSendCountFunc     func(id string) int
 	CallbackRequestUpdateClientVersionFunc func(string)
+	CallbackUpdateBusyStatusFunc           func(bool)
 	CallbackNotifyBrowseResultFunc         func(monitorName, instance, ipAddr, version string, timestamp int64)
 	CallbackConnectLanServerFunc           func(instance string)
 	CallbackBrowseLanServerFunc            func()
@@ -127,6 +128,7 @@ var (
 	callbackGetFilesTransCode          CallbackGetFilesTransCodeFunc          = nil
 	callbackGetFilesCacheSendCount     CallbackGetFilesCacheSendCountFunc     = nil
 	callbackRequestUpdateClientVersion CallbackRequestUpdateClientVersionFunc = nil
+	callbackUpdateBusyStatus           CallbackUpdateBusyStatusFunc           = nil
 	callbackNotifyBrowseResult         CallbackNotifyBrowseResultFunc         = nil
 	callbackConnectLanServer           CallbackConnectLanServerFunc           = nil
 	callbackBrowseLanServer            CallbackBrowseLanServerFunc            = nil
@@ -165,7 +167,6 @@ func SetCallbackNotiMessageFileTrans(cb CallbackNotiMessageFileTransFunc) {
 	callbackNotiMessageFileTransCB = cb
 }
 
-
 func SetCallbackMethodStartBrowseMdns(cb CallbackMethodStartBrowseMdns) {
 	callbackMethodStartBrowseMdns = cb
 }
@@ -196,6 +197,10 @@ func SetCallbackPasteXClipData(cb CallbackPasteXClipFunc) {
 
 func SetCallbackRequestUpdateClientVersion(cb CallbackRequestUpdateClientVersionFunc) {
 	callbackRequestUpdateClientVersion = cb
+}
+
+func SetCallbackUpdateBusyStatus(cb CallbackUpdateBusyStatusFunc) {
+	callbackUpdateBusyStatus = cb
 }
 
 func SetCallbackNotifyErrEvent(cb CallbackNotifyErrEventFunc) {
@@ -543,7 +548,7 @@ func GoMultiFilesDropRequest(filesDataInfoJson string) rtkCommon.SendFilesReques
 		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
 	}
 
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
+	if nMsgLength >= rtkGlobal.P2PMsgMaxLength && !rtkUtils.GetClientIsSupportConcurrentTrans(filesDataInfo.Id) {
 		log.Printf("[%s] ID[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), filesDataInfo.Id, len(fileList), len(folderList))
 		return rtkCommon.SendFilesRequestLengthOverRange
 	}
@@ -586,12 +591,14 @@ func GoDragFileListRequest(dragFileInfoJson string) rtkCommon.SendFilesRequestEr
 	nFileCnt := 0
 	nFolderCnt := 0
 	nPathSize := uint64(0)
+	srcRootPath := ""
 
 	for _, file := range dragFileInfo.PathList {
 		if rtkMisc.FolderExists(file) {
 			nFileCnt = len(fileList)
 			nFolderCnt = len(folderList)
 			nPathSize = totalSize
+			srcRootPath = filepath.Dir(file)
 			rtkUtils.WalkPath(file, &folderList, &fileList, &totalSize)
 			log.Printf("[%s] walk a path:[%s], get [%d] files and [%d] folders, total size:[%d]", rtkMisc.GetFuncInfo(), file, len(fileList)-nFileCnt, len(folderList)-nFolderCnt, totalSize-nPathSize)
 		} else if rtkMisc.FileExists(file) {
@@ -625,20 +632,7 @@ func GoDragFileListRequest(dragFileInfoJson string) rtkCommon.SendFilesRequestEr
 		return rtkCommon.SendFilesRequestParameterErr
 	}
 
-	nMsgLength := int(rtkGlobal.P2PMsgMagicLength) //p2p null msg length
-	for _, file := range fileList {
-		nMsgLength = nMsgLength + len(file.FileName) + rtkGlobal.FileInfoMagicLength
-	}
-
-	for _, folder := range folderList {
-		nMsgLength = nMsgLength + len(folder) + rtkGlobal.StringArrayMagicLength
-	}
-	if nMsgLength >= rtkGlobal.P2PMsgMaxLength {
-		log.Printf("[%s] file count:[%d] folder count:[%d], the p2p message is too long and over range!", rtkMisc.GetFuncInfo(), len(fileList), len(folderList))
-		return rtkCommon.SendFilesRequestLengthOverRange
-	}
-
-	callbackDragFileListRequestCB(fileList, folderList, totalSize, timestamp, totalDesc)
+	callbackDragFileListRequestCB(fileList, folderList, totalSize, timestamp, totalDesc, srcRootPath)
 
 	return callbackSendDragFileStart(&dragFileInfo.DragFileStartInfo)
 }
@@ -769,6 +763,14 @@ func GoRequestUpdateClientVersion(ver string) {
 	}
 
 	callbackRequestUpdateClientVersion(ver)
+}
+
+func GoUpdateBusyStatus(status bool) {
+	if callbackUpdateBusyStatus == nil {
+		log.Println("callbackUpdateBusyStatus is null!")
+		return
+	}
+	callbackUpdateBusyStatus(status)
 }
 
 func GoCleanClipboard() {
