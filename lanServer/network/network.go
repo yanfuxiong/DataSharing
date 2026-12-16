@@ -1,16 +1,16 @@
 package network
 
 import (
+	"errors"
 	"log"
 	"net"
-	rtkGlobal "rtk-cross-share/lanServer/global"
 	rtkMisc "rtk-cross-share/misc"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// get interfaces priority order from high to low :br0, eth0, eth1, eth2, eth3, eth4...., wlan0,wlan1,wlan2,wlan3,wlan4....
+// get interfaces priority order from high to low : eth0, eth1, eth2, eth3, eth4...., wlan0,wlan1,wlan2,wlan3,wlan4....
 func GetValidInterfaceList() ([]string, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
@@ -55,12 +55,12 @@ func GetValidInterfaceList() ([]string, error) {
 		return isIfaceNameSuffixSmaller("eth", ifaceNameEth[i], ifaceNameEth[j])
 	})
 
-	ifaceNameList := make([]string, 0)
-	ifaceNameList = append(ifaceNameList, rtkGlobal.BridgeInterfaceName)
-	ifaceNameList = append(ifaceNameList, ifaceNameEth...)
-	ifaceNameList = append(ifaceNameList, ifaceNameWlan...)
+	ifaceNameEth = append(ifaceNameEth, ifaceNameWlan...)
+	if len(ifaceNameEth) == 0 {
+		return nil, errors.New("GetValidInterfaceList is nil!")
+	}
 
-	return ifaceNameList, nil
+	return ifaceNameEth, nil
 }
 
 func isIfaceNameSuffixSmaller(prefix, ifaceI, ifaceJ string) bool {
