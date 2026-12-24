@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	rtkBuildConfig "rtk-cross-share/client/buildConfig"
+	rtkBusyStatus "rtk-cross-share/client/busyStatus"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkConnection "rtk-cross-share/client/connection"
 	rtkDebug "rtk-cross-share/client/debug"
@@ -75,6 +76,7 @@ func init() {
 			log.Printf("Detect cable plug-out")
 		}
 		detectCablePlugEvent(isPlugin)
+		rtkBusyStatus.StartIdleTiming()
 	})
 
 	rtkPlatform.SetGoExtractDIASCallback(func() {
@@ -126,6 +128,7 @@ func init() {
 				detectCablePlugEvent(false)
 			}
 		}
+		rtkBusyStatus.StartIdleTiming()
 	})
 
 	rtkPlatform.SetGoAuthStatusCodeCallback(func(status uint8) {

@@ -3,6 +3,7 @@ package filedrop
 import (
 	"log"
 	"path/filepath"
+	rtkBusyStatus "rtk-cross-share/client/busyStatus"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkGlobal "rtk-cross-share/client/global"
 	rtkPlatform "rtk-cross-share/client/platform"
@@ -78,6 +79,7 @@ func UpdateDragFileReqDataFromLocal(id string) rtkMisc.CrossShareErr {
 	}
 
 	rtkPlatform.GoFileListSendNotify(ipAddr, id, uint32(fileCnt), dragTotalSize, dragFileTimeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ipAddr))
+	rtkBusyStatus.SetBusyStatus()
 	return rtkMisc.SUCCESS
 }
 
@@ -193,4 +195,5 @@ func SetupDstDragFileList(id, ip string, fileList []rtkCommon.FileInfo, folderLi
 
 	UpdateDragFileRespDataFromDst(id)
 	rtkPlatform.GoFileListReceiveNotify(ip, id, nFileCount, totalSize, timeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ip))
+	rtkBusyStatus.SetBusyStatus()
 }

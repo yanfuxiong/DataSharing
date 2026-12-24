@@ -276,7 +276,7 @@ func InsertClientInfoMap(id, ipAddr, platform, name, srcPortType, ver, fileTrans
 	isQuicTransXClipData := peerVerSerial >= rtkGlobal.ClientXClipQuicTransVerSerial
 	isConcurrentTransFiles := peerVerSerial >= rtkGlobal.ClientConcurrentTransVerSerial
 
-	log.Printf("ID:[%s] version:[%s] Supported: XClip[%s], QueueFileTrans[%v], QuicTransXClip:[%v], ConcurrentTransFiles[%v]", id, ver, isSupportXClip, isSupportQueueFileTrans, isQuicTransXClipData, isConcurrentTransFiles)
+	log.Printf("ID:[%s] version:[%s] Supported: XClip[%v], QueueFileTrans[%v], QuicTransXClip:[%v], ConcurrentTransFiles[%v]", id, ver, isSupportXClip, isSupportQueueFileTrans, isQuicTransXClipData, isConcurrentTransFiles)
 
 	rtkGlobal.ClientInfoMap[id] = rtkCommon.ClientInfoEx{
 		ClientInfo: rtkMisc.ClientInfo{

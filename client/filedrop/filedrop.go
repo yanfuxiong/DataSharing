@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"path/filepath"
+	rtkBusyStatus "rtk-cross-share/client/busyStatus"
 	rtkCommon "rtk-cross-share/client/common"
 	rtkPlatform "rtk-cross-share/client/platform"
 	rtkUtils "rtk-cross-share/client/utils"
@@ -58,6 +59,7 @@ func UpdateFileListDropReqDataFromLocal(id string, fileInfoList []rtkCommon.File
 	}
 
 	rtkPlatform.GoFileListSendNotify(ipAddr, id, uint32(len(fileInfoList)), total, timeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ipAddr))
+	rtkBusyStatus.SetBusyStatus()
 }
 
 func UpdateFileListDropReqDataFromDst(id string, fileInfoList []rtkCommon.FileInfo, folderList []string, total, timeStamp uint64, totalDesc string, dstFileList []rtkCommon.FileInfoEx) {
@@ -318,6 +320,7 @@ func SetupDstFileListDrop(id, ip, totalDesc string, fileList []rtkCommon.FileInf
 		UpdateFileDropRespDataFromDst(id, rtkCommon.FILE_DROP_ACCEPT, rtkPlatform.GetDownloadPath())
 		rtkPlatform.GoFileListReceiveNotify(ip, id, nFileCount, totalSize, timestamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ip))
 	}
+	rtkBusyStatus.SetBusyStatus()
 }
 
 func SetupDstFileDropDataDetails(id, ipAddr string, details []byte) rtkMisc.CrossShareErr {
@@ -370,6 +373,6 @@ func SetupDstFileDropDataDetails(id, ipAddr string, details []byte) rtkMisc.Cros
 		UpdateFileDropRespDataFromDst(id, rtkCommon.FILE_DROP_ACCEPT, rtkPlatform.GetDownloadPath())
 		rtkPlatform.GoFileListReceiveNotify(ipAddr, id, nFileCount, fileDataDetails.TotalSize, fileDataDetails.TimeStamp, firstFileName, firstFileSize, getFileDropDataDetails(id, ipAddr))
 	}
-
+	rtkBusyStatus.SetBusyStatus()
 	return rtkMisc.SUCCESS
 }
